@@ -10,3 +10,6 @@ __pycache__/
 
 # Üretilen çıktı
 submission.csv
+
+# Egitilen model agirliklari
+outputs/
