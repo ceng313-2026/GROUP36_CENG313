@@ -186,6 +186,23 @@ def align_tablets(texts: pd.DataFrame, sentences: pd.DataFrame, source: str) -> 
     return pairs[PAIR_COLS].reset_index(drop=True)
 
 
+# Ek tabletlerin bir kısmının çevirisi Almanca; hedef dil İngilizce olduğu için ayıklanırlar.
+_ENGLISH_WORDS = frozenset(
+    "the of to and a in is his he will for from i you my your has have they that not with as by it if we "
+    "her she their son him are was at on per owes witnessed say send gave this me silver year month week".split()
+)
+_GERMAN_WORDS = frozenset(
+    "der die das und des dem den ich nicht ist hat ein eine zu von mit für auf wir ihr sie er es wird im "
+    "dich mir dir mein dein siegel sohn silber".split()
+)
+
+
+def is_english(text: str) -> bool:
+    """Sık Almanca kelimeler sık İngilizce kelimelerden fazlaysa False döndürür."""
+    words = re.findall(r"[^\W\d_]+", str(text).lower())
+    return sum(w in _GERMAN_WORDS for w in words) <= sum(w in _ENGLISH_WORDS for w in words)
+
+
 def similar_tablets(texts: pd.DataFrame, held_out_ids: set, threshold: float = 0.9) -> set:
     """held_out_ids içindeki bir tablete neredeyse aynı olan diğer tabletlerin id'leri."""
     texts = texts.drop_duplicates("oare_id")
@@ -238,7 +255,8 @@ def build_nmt_datasets(data_dir: str = "data", dev_tablets: int = 80, seed: int 
         df = df.copy()
         df["kaynak"] = df["kaynak"].map(clean_akkadian_text)
         df["hedef"] = df["hedef"].map(clean_translation)
-        sets[name] = df[(df["kaynak"] != "") & (df["hedef"] != "")].reset_index(drop=True)
+        keep = (df["kaynak"] != "") & (df["hedef"] != "") & df["hedef"].map(is_english)
+        sets[name] = df[keep].reset_index(drop=True)
 
     # Sızıntı önlemi: dev/test tabletlerinin kopyaları ve birebir aynı cümle çiftleri eğitimden çıkar.
     held_ids = dev_ids | set(test["doc_id"])

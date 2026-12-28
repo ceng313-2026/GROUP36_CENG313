@@ -23,8 +23,8 @@ from .utils import compute_metrics
 OUT_DIR = "outputs"
 
 # Small deneyleri yalnızca eğitim verisini değiştirir; base deneyleri aynı veriyle büyük modeli dener.
-# Checkpointing + Adafactor ile base, 12 GB'lık GPU'da yaklaşık 5 GB kullanıyor.
-BASE = {"model_name": "google/byt5-base", "lr": 2e-4, "optimizer_name": "adafactor",
+# Base, AdamW ile 12 GB'lık GPU'ya sığmıyor; bu yüzden Adafactor ve checkpointing kullanılır.
+BASE = {"model_name": "google/byt5-base", "lr": 1e-3, "optimizer_name": "adafactor",
         "grad_checkpointing": True}
 EXPERIMENTS = {
     "byt5_small_clean": {"data": "clean", "epochs": 30, "eval_every": 3},
