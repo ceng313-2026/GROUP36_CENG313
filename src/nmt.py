@@ -90,7 +90,7 @@ def load_byt5(path):
 
 def train_byt5(train_df, dev_df, out_dir, model_name="google/byt5-small", epochs=10, lr=3e-4,
                batch_size=8, grad_accum=2, warmup=0.05, label_smoothing=0.0, seed=42,
-               grad_checkpointing=False, optimizer_name="adamw", eval_every=1, max_steps=None):
+               eval_every=1, max_steps=None):
     """ByT5'i ince ayarlar; eval_every epoch'ta bir dev Score'u ölçer, en iyi modeli
     out_dir'e kaydeder.
 
@@ -101,8 +101,6 @@ def train_byt5(train_df, dev_df, out_dir, model_name="google/byt5-small", epochs
     device = get_device()
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     model = AutoModelForSeq2SeqLM.from_pretrained(model_name, dtype=torch.float32).to(device)
-    if grad_checkpointing:
-        model.gradient_checkpointing_enable()
 
     sources, targets = train_df["kaynak"].tolist(), train_df["hedef"].tolist()
     lengths = [len(s.encode()) + len(t.encode()) for s, t in zip(sources, targets)]
@@ -110,10 +108,7 @@ def train_byt5(train_df, dev_df, out_dir, model_name="google/byt5-small", epochs
     total = max_steps or steps_per_epoch * epochs
     warm = max(1, int(total * warmup))
 
-    if optimizer_name == "adafactor":  # AdamW'nin parametre başına iki ek kopyasını tutmaz; base için gerekli
-        optimizer = torch.optim.Adafactor(model.parameters(), lr=lr, foreach=False)
-    else:
-        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     # Önce doğrusal ısınma, sonra doğrusal azalma.
     schedule = torch.optim.lr_scheduler.LambdaLR(
         optimizer, lambda step: min((step + 1) / warm, max(0.0, (total - step) / max(1, total - warm)))
@@ -161,7 +156,7 @@ def train_byt5(train_df, dev_df, out_dir, model_name="google/byt5-small", epochs
             break
 
     config = {"model_name": model_name, "epochs": epochs, "lr": lr, "batch_size": batch_size,
-              "grad_accum": grad_accum, "optimizer": optimizer_name, "label_smoothing": label_smoothing, "seed": seed,
+              "grad_accum": grad_accum, "label_smoothing": label_smoothing, "seed": seed,
               "train_cumle": len(train_df), "en_iyi_dev_score": best}
     with open(os.path.join(out_dir, "run_config.json"), "w", encoding="utf-8") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)

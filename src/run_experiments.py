@@ -22,16 +22,11 @@ from .utils import compute_metrics
 
 OUT_DIR = "outputs"
 
-# Small deneyleri yalnızca eğitim verisini değiştirir; base deneyleri aynı veriyle büyük modeli dener.
-# Base, AdamW ile 12 GB'lık GPU'ya sığmıyor; bu yüzden Adafactor ve checkpointing kullanılır.
-BASE = {"model_name": "google/byt5-base", "lr": 1e-3, "optimizer_name": "adafactor",
-        "grad_checkpointing": True}
+# İki deney arasındaki tek veri farkı: ek tabletler eklenince sonuç nasıl değişiyor?
+# clean daha küçük olduğu için daha çok epoch çalışır; en iyi epoch dev skoruyla seçilir.
 EXPERIMENTS = {
     "byt5_small_clean": {"data": "clean", "epochs": 30, "eval_every": 3},
     "byt5_small_aligned": {"data": "aligned", "epochs": 15},
-    "byt5_small_full": {"data": "full", "epochs": 10},
-    "byt5_base_aligned": {"data": "aligned", "epochs": 15, **BASE},
-    "byt5_base_full": {"data": "full", "epochs": 10, **BASE},
 }
 
 
