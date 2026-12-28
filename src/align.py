@@ -3,6 +3,10 @@
 import re
 import numpy as np
 import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import linear_kernel
+
+from .data import clean_akkadian_text, clean_translation
 
 _NUM_RE = re.compile(r"^[\d.]+$")
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
@@ -156,6 +160,97 @@ def build_sentence_datasets(
     trn_full_df[cols].to_csv(f"{out_dir}/sent_train_full.csv", index=False, encoding="utf-8")
 
     return trn_clean_df, trn_full_df, val_df
+
+
+# --------------------------------------------------------------------------
+# Ek veri: train.csv'de olmayan, ama published_texts.csv'de transliterasyonu bulunan tabletler
+# --------------------------------------------------------------------------
+PAIR_COLS = ["doc_id", "kaynak", "hedef", "source"]
+
+
+def align_tablets(texts: pd.DataFrame, sentences: pd.DataFrame, source: str) -> pd.DataFrame:
+    """Ortak tabletleri temizlenmiş metin üzerinde cümlelere böler.
+
+    İki tarafta da clean_akkadian_text uygulanır; böylece ilk kelime eşleşmesi
+    yazım farklarına (ḫ/h, alt simge rakam) takılmaz.
+    """
+    ids = sorted(set(texts["oare_id"]) & set(sentences["text_uuid"]))
+    texts = texts[texts["oare_id"].isin(ids)].drop_duplicates("oare_id").copy()
+    sentences = sentences[sentences["text_uuid"].isin(ids)].copy()
+    texts["transliteration"] = texts["transliteration"].map(clean_akkadian_text)
+    sentences["first_word_spelling"] = sentences["first_word_spelling"].map(clean_akkadian_text)
+
+    pairs = pd.concat([align_fuzzy(i, texts, sentences) for i in ids], ignore_index=True)
+    pairs = filter_sentence_pairs(shift_trailing_numbers(pairs))
+    pairs["source"] = source
+    return pairs[PAIR_COLS].reset_index(drop=True)
+
+
+def similar_tablets(texts: pd.DataFrame, held_out_ids: set, threshold: float = 0.9) -> set:
+    """held_out_ids içindeki bir tablete neredeyse aynı olan diğer tabletlerin id'leri."""
+    texts = texts.drop_duplicates("oare_id")
+    is_held = texts["oare_id"].isin(held_out_ids).to_numpy()
+    matrix = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True).fit_transform(
+        texts["transliteration"].map(clean_akkadian_text)
+    )
+    similarity = linear_kernel(matrix[~is_held], matrix[is_held]).max(axis=1)
+    return set(texts["oare_id"].to_numpy()[~is_held][similarity >= threshold])
+
+
+def build_nmt_datasets(data_dir: str = "data", dev_tablets: int = 80, seed: int = 42) -> dict:
+    """Assignment 2 eğitim kümelerini, dev ve held-out test kümesini döndürür.
+
+    test    : build_sentence_datasets'in 39 tabletlik kümesi; yalnızca son ölçümde kullanılır
+    dev     : ek tabletlerden rastgele seçilir; epoch ve ayar seçimi burada yapılır
+    clean   : train.csv tabletlerinden hizalanan cümleler
+    aligned : clean + published_texts.csv'den hizalanan ek cümleler
+    full    : aligned + orantılı bölünen (gürültülü) train.csv belgeleri
+    """
+    trn_clean, trn_full, test = build_sentence_datasets(
+        f"{data_dir}/train.csv", f"{data_dir}/Sentences_Oare_FirstWord_LinNum.csv", data_dir
+    )
+    train_docs = pd.read_csv(f"{data_dir}/train.csv")[["oare_id", "transliteration"]]
+    sentences = pd.read_csv(f"{data_dir}/Sentences_Oare_FirstWord_LinNum.csv")
+    published = pd.read_csv(
+        f"{data_dir}/published_texts.csv", usecols=["oare_id", "transliteration"]
+    ).dropna()
+    published = published[~published["oare_id"].isin(set(train_docs["oare_id"]))]
+
+    extra = align_tablets(published, sentences, source="published_aligned")
+    tablets = np.array(sorted(extra["doc_id"].unique()))
+    np.random.default_rng(seed).shuffle(tablets)
+    dev_ids = set(tablets[:dev_tablets])
+    dev = extra[extra["doc_id"].isin(dev_ids)]
+    extra = extra[~extra["doc_id"].isin(dev_ids)]
+
+    clean = trn_clean[PAIR_COLS]
+    proportional = trn_full.loc[trn_full["source"] == "proportional_split", PAIR_COLS]
+    sets = {
+        "clean": clean,
+        "aligned": pd.concat([clean, extra], ignore_index=True),
+        "full": pd.concat([clean, extra, proportional], ignore_index=True),
+        "dev": dev,
+        "test": test[PAIR_COLS],
+    }
+
+    # Kaynak metin testle aynı yazıma iner; çeviride yalnızca Unicode ve boşluk düzeltilir.
+    for name, df in sets.items():
+        df = df.copy()
+        df["kaynak"] = df["kaynak"].map(clean_akkadian_text)
+        df["hedef"] = df["hedef"].map(clean_translation)
+        sets[name] = df[(df["kaynak"] != "") & (df["hedef"] != "")].reset_index(drop=True)
+
+    # Sızıntı önlemi: dev/test tabletlerinin kopyaları ve birebir aynı cümle çiftleri eğitimden çıkar.
+    held_ids = dev_ids | set(test["doc_id"])
+    copies = similar_tablets(pd.concat([train_docs, published]), held_ids)
+    held_pairs = {pair for name in ("dev", "test") for pair in zip(sets[name]["kaynak"], sets[name]["hedef"])}
+    for name in ("clean", "aligned", "full"):
+        df = sets[name]
+        leaked = df["doc_id"].isin(copies | held_ids) | np.array(
+            [p in held_pairs for p in zip(df["kaynak"], df["hedef"])]
+        )
+        sets[name] = df[~leaked].drop_duplicates(["kaynak", "hedef"]).reset_index(drop=True)
+    return sets
 
 
 if __name__ == "__main__":

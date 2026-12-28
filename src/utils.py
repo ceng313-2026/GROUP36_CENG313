@@ -603,7 +603,48 @@ submission.head()
 """
 
 
-def build_kaggle_notebook(out_path="submissions/kaggle_submission.ipynb", src_dir="src"):
+_KAGGLE_NMT_INTRO = """# Deep Past Challenge — ByT5 gönderimi (GROUP36 / CENG313)
+
+Bu notebook `src/utils.py` içindeki `build_kaggle_nmt_notebook()` ile **otomatik üretilir**; elle düzenlenmez.
+
+Model yerelde eğitildi ve Kaggle'a özel bir *Dataset* olarak yüklendi. Bu notebook modeli oradan okur, internet gerekmez.
+
+**Kullanım:** model klasörünü *Dataset* olarak yükle → bu notebook'u içe aktar → yarışma verisini ve model dataset'ini ekle →
+*Accelerator: GPU*, *Internet: Off* → *Save Version (Save & Run All)* → *Submit*.
+"""
+
+_KAGGLE_NMT_INFERENCE = """import glob
+import sys
+
+sys.path.insert(0, os.getcwd())
+
+from src.data import load_data
+from src.nmt import load_byt5, translate
+from src.utils import save_submission, validate_submission
+
+# Eklenen model dataset'ini bul (run_config.json yalnızca bizim model klasörümüzde var).
+model_dir = os.path.dirname(glob.glob("/kaggle/input/**/run_config.json", recursive=True)[0])
+model, tokenizer = load_byt5(model_dir)
+
+_, test_df, _ = load_data(download=False)
+predictions = translate(model, tokenizer, test_df["transliteration"], num_beams=4)
+
+submission = save_submission(test_df["id"], predictions, "submission.csv")
+validate_submission(submission, test_df["id"])
+print(f"Model: {model_dir} | Test: {len(test_df)} satır | submission.csv yazıldı")
+submission.head()
+"""
+
+
+def build_kaggle_nmt_notebook(out_path="submissions/kaggle_submission_byt5.ipynb", src_dir="src"):
+    """Assignment 2 modelini kullanan Kaggle gönderim notebook'unu üretir."""
+    return build_kaggle_notebook(out_path, src_dir, modules=("data.py", "nmt.py", "utils.py"),
+                                 intro=_KAGGLE_NMT_INTRO, inference=_KAGGLE_NMT_INFERENCE)
+
+
+def build_kaggle_notebook(out_path="submissions/kaggle_submission.ipynb", src_dir="src",
+                          modules=("data.py", "models.py", "utils.py"),
+                          intro=_KAGGLE_INTRO, inference=_KAGGLE_INFERENCE):
     """src/ modüllerini içine gömen, tek başına çalışan Kaggle notebook'unu üretir."""
     def markdown(text):
         return {"cell_type": "markdown", "metadata": {}, "source": text.splitlines(keepends=True)}
@@ -612,11 +653,11 @@ def build_kaggle_notebook(out_path="submissions/kaggle_submission.ipynb", src_di
         return {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                 "source": text.splitlines(keepends=True)}
 
-    cells = [markdown(_KAGGLE_INTRO), code(_KAGGLE_SETUP)]
-    for name in ("data.py", "models.py", "utils.py"):
+    cells = [markdown(intro), code(_KAGGLE_SETUP)]
+    for name in modules:
         with open(os.path.join(src_dir, name), encoding="utf-8") as handle:
             cells.append(code(f"%%writefile src/{name}\n{handle.read()}"))
-    cells.append(code(_KAGGLE_INFERENCE))
+    cells.append(code(inference))
 
     notebook = {
         "cells": cells,

@@ -22,3 +22,8 @@ kaggle
 #   sys         = Python modül arama yoluna proje klasörünü eklemek için.
 #   collections = Counter ile elemanların tekrar sayılarını hesaplamak için.
 #   json        = Kaggle gönderim notebook'unu üretmek için.
+
+# Assignment 2: ByT5 ince ayarı (GPU için: pip install torch --index-url https://download.pytorch.org/whl/cu130)
+torch
+transformers
+accelerate
