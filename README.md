@@ -5,6 +5,8 @@ This repository contains the coursework and machine learning pipeline for the **
 
 > **Assignment 2:** ByT5-small, ek tabletlerle eğitildiğinde 145 cümlelik held-out testte **29.49** aldı; aynı cümlelerde en iyi Assignment 1 baseline'ı 28.45. Fark istatistiksel olarak kesin değil ([sonuçlar](#results-assignment-2)).
 >
+> **Assignment 2 Kaggle skoru (Late Submission, 29.12.2026): Private 20.8521 · Public 18.6718**
+>
 > **Assignment 1 Kaggle skoru (Late Submission, 13.11.2026): Private 8.1842 · Public 8.5489**
 > Yarışma 23 Mart 2026'da kapandı; gönderim *Late Submission* ile puanlandı (sıralamaya girmez). Ayar seçimi ve baseline karşılaştırması ayrıca `train.csv` verisinin `train_test_split(test_size=0.2, random_state=42)` ile ayrılan %20'lik held-out kısmında yapıldı.
 
@@ -40,6 +42,7 @@ GROUP36_CENG313/
 └── submissions/
     ├── kaggle_submission.ipynb      # Assignment 1: Kaggle'a gönderilen, otomatik üretilen notebook
     ├── kaggle_submission_byt5.ipynb # Assignment 2: ByT5 gönderim notebook'u (otomatik üretilir)
+    ├── late_submission_score_byt5.png # Assignment 2 skor ekran görüntüsü
     └── late_submission_score.png    # Late Submission skor ekran görüntüsü
 ```
 
@@ -154,6 +157,7 @@ Held-out test: 39 tabletten 145 cümle, eğitimle ortak tablet yok. Assignment 1
 - ByT5 ile en iyi baseline arasındaki farkın %95 aralığı −7.6 ile +8.5: **bu test kümesiyle ByT5'in daha iyi olduğu söylenemez.**
 - Ek tabletlerin çeviri üslubu farklı ("s." / "son of", "Witnesses:" / "Witnessed by"). Model bu üslubu öğrendiği için anlamca doğru çevirilerde de puan kaybediyor.
 - Dev skoru (48.69) testten çok yüksek, çünkü dev kümesi de ek tabletlerden geliyor; başarı ölçüsü olarak kullanılmadı.
+- **Kaggle gizli testinde** ByT5 private 20.85, public 18.67 aldı; Assignment 1 baseline'ı 8.18 ve 8.55 almıştı. O baseline belge düzeyinde kurulduğu için artış yalnızca modelden değil, cümle hizalama ve ek veriden de geliyor olabilir.
 
 ## Results (Assignment 1)
 
@@ -204,6 +208,6 @@ Late Submission adımları:
 | Tarih | Yöntem | Public score | Private score | Ekran görüntüsü |
 |---|---|---|---|---|
 | 13.11.2026 | TF-IDF karakter + uzunluk sınırı (Late Submission) | 8.5489 | 8.1842 | [late_submission_score.png](submissions/late_submission_score.png) |
-| *bekliyor* | ByT5-small, `aligned` (Late Submission) | – | – | – |
+| 29.12.2026 | ByT5-small, `aligned` (Late Submission) | 18.6718 | 20.8521 | [late_submission_score_byt5.png](submissions/late_submission_score_byt5.png) |
 
 **ByT5 gönderimi için ek adımlar:** `outputs/byt5_small_aligned` klasörü özel bir Kaggle *Dataset*'i olarak yüklenir; `submissions/kaggle_submission_byt5.ipynb` içe aktarılıp bu dataset eklenir; *Accelerator: GPU* ve *Internet: Off* seçilir.
