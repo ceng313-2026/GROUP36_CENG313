@@ -3,7 +3,9 @@
 ## Project Overview
 This repository contains the coursework and machine learning pipeline for the **Deep Past Challenge - Translate Akkadian to English** competition as part of the CENG313 course.
 
-> **Kaggle skoru (Late Submission, 13.11.2026): Private 8.1842 · Public 8.5489**
+> **Assignment 2:** ByT5-small, ek tabletlerle eğitildiğinde 145 cümlelik held-out testte **29.49** aldı; aynı cümlelerde en iyi Assignment 1 baseline'ı 28.45. Fark istatistiksel olarak kesin değil ([sonuçlar](#results-assignment-2)).
+>
+> **Assignment 1 Kaggle skoru (Late Submission, 13.11.2026): Private 8.1842 · Public 8.5489**
 > Yarışma 23 Mart 2026'da kapandı; gönderim *Late Submission* ile puanlandı (sıralamaya girmez). Ayar seçimi ve baseline karşılaştırması ayrıca `train.csv` verisinin `train_test_split(test_size=0.2, random_state=42)` ile ayrılan %20'lik held-out kısmında yapıldı.
 
 ## Team Members
@@ -28,10 +30,16 @@ GROUP36_CENG313/
 │   ├── __init__.py
 │   ├── data.py                      # load_data, clean_akkadian_text, preprocess, split_data
 │   ├── models.py                    # baseline modelleri: train_baseline, predict, run_baselines
+│   ├── align.py                     # cümle hizalama, ek tabletler, tablet bazında bölme
+│   ├── nmt.py                       # ByT5 eğitimi ve çeviri: train_byt5, translate
+│   ├── run_experiments.py           # Assignment 2 deneylerini çalıştırır
+│   ├── analysis.py                  # bootstrap, üslup ve uzunluk analizi, grafikler
 │   └── utils.py                     # compute_metrics, EDA grafikleri, save_submission
 ├── data/                            # Git'e eklenmez
+├── outputs/                         # eğitilen modeller ve tahminler; Git'e eklenmez
 └── submissions/
-    ├── kaggle_submission.ipynb      # Kaggle'a gönderilen, otomatik üretilen notebook
+    ├── kaggle_submission.ipynb      # Assignment 1: Kaggle'a gönderilen, otomatik üretilen notebook
+    ├── kaggle_submission_byt5.ipynb # Assignment 2: ByT5 gönderim notebook'u (otomatik üretilir)
     └── late_submission_score.png    # Late Submission skor ekran görüntüsü
 ```
 
@@ -60,7 +68,8 @@ Assignment 1 için gereken dosyalar: `data/train.csv`, `data/test.csv`, `data/sa
 - `train.csv`: 1561 belge; sütunlar `oare_id`, `transliteration`, `translation` (eksik değer yok)
 - `test.csv`: yalnızca 4 satırlık bir örnek (gerçek test seti gizli); cümle düzeyinde; sütunlar `id`, `text_id`, `line_start`, `line_end`, `transliteration`
 - `sample_submission.csv`: örnek gönderim formatı
-- Ek kaynaklar (Assignment 2 için): `published_texts.csv`, `Sentences_Oare_FirstWord_LinNum.csv`, `OA_Lexicon_eBL.csv`, `eBL_Dictionary.csv`, `publications.csv`
+- Assignment 2 için ayrıca gerekli: `published_texts.csv`, `Sentences_Oare_FirstWord_LinNum.csv`
+- Kullanılmayan ek kaynaklar: `OA_Lexicon_eBL.csv`, `eBL_Dictionary.csv`, `publications.csv`
 
 Train belge düzeyinde, test cümle düzeyindedir.
 
@@ -86,6 +95,20 @@ pip install -r requirements.txt
 jupyter notebook assignment1_eda_baseline.ipynb
 ```
 
+**Assignment 2**
+
+GPU gerekir. Eğitim RTX 5070'te (12 GB) yaklaşık 2.5 saat sürdü ve GPU belleğinin neredeyse tamamını kullandı. PyTorch'un CUDA sürümünü kurun:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu130
+```
+
+```bash
+python -m src.run_experiments
+```
+
+Sonuçlar `outputs/` klasörüne yazılır; biten deneyler atlanır. Ardından `assignment2_solution.ipynb` baştan sona çalıştırılır. Modeller hazırsa bir dakikadan kısa sürer, değilse eğitimi kendisi başlatır.
+
 GitHub notebook'u görüntüleyemezse: [nbviewer](https://nbviewer.org/github/MetehanBB/GROUP36_CENG313/blob/main/assignment1_eda_baseline.ipynb)
 
 ## Approach
@@ -106,7 +129,31 @@ GitHub notebook'u görüntüleyemezse: [nbviewer](https://nbviewer.org/github/Me
 - Public `test.csv` içindeki 4 örnek cümle train'deki bir belgenin parçası; bu yüzden örnek test üzerinde skor raporlanmıyor.
 - Train'de `Ḫ/ḫ` var, `H/h` yok; testte tersi. Ön işleme bu farkı kapatıyor.
 
-**Assignment 2:** Önerilen çözüm (ByT5 ince ayarı, cümle düzeyi hizalama, ek veri) Aralık'ta eklenecek.
+**Assignment 2 (ByT5 ve ek veri)** — araştırma sorusu: *ek tabletler çeviriyi nasıl etkiliyor?*
+
+1. **Cümle hizalama:** tabletler `Sentences_Oare_FirstWord_LinNum.csv` ile cümlelere bölündü; ölçüm artık Kaggle testi gibi cümle düzeyinde.
+2. **Ek veri:** `train.csv`'de olmayan tabletler `published_texts.csv` ile eşleştirildi. Eğitim verisi 662 cümleden (`clean`) 6320 cümleye (`aligned`) çıktı.
+3. **Sızıntı kontrolü:** eğitim, dev ve test tabletleri ayrık; çok benzeyen tabletler ve birebir aynı çiftler eğitimden çıkarıldı.
+4. **Model:** `google/byt5-small` iki eğitim kümesiyle ayrı ayrı ince ayarlandı. Epoch dev kümesinde seçildi, test yalnızca son ölçümde kullanıldı.
+5. **Karşılaştırma:** Assignment 1 baseline'ları aynı 145 test cümlesinde yeniden ölçüldü; farkın güvenilirliği tablet bazında bootstrap ile incelendi.
+
+Model makalesi: [ByT5](https://arxiv.org/abs/2105.13626). *Idea adapted from:* [yarışmanın tartışma sayfası](https://www.kaggle.com/competitions/deep-past-initiative-machine-translation/discussion) (bu görevde ByT5 kullanımı).
+
+## Results (Assignment 2)
+
+Held-out test: 39 tabletten 145 cümle, eğitimle ortak tablet yok. Assignment 1'in belge düzeyindeki skorlarıyla doğrudan karşılaştırılamaz.
+
+| Model | Eğitim verisi | BLEU | chrF++ | Score |
+|---|---|---|---|---|
+| **ByT5-small** | `aligned` (6320 cümle) | 20.28 | **42.86** | **29.49** |
+| TF-IDF karakter + uzunluk sınırı | `clean` (662 cümle) | **21.47** | 37.70 | 28.45 |
+| ByT5-small | `clean` | 19.67 | 37.77 | 27.26 |
+| TF-IDF karakter + uzunluk sınırı | `aligned` | 18.28 | 34.55 | 25.13 |
+
+- Ek veri ByT5'in skorunu yükseltti (27.26 → 29.49), çeviri belleğininkini düşürdü (28.45 → 25.13).
+- ByT5 ile en iyi baseline arasındaki farkın %95 aralığı −7.6 ile +8.5: **bu test kümesiyle ByT5'in daha iyi olduğu söylenemez.**
+- Ek tabletlerin çeviri üslubu farklı ("s." / "son of", "Witnesses:" / "Witnessed by"). Model bu üslubu öğrendiği için anlamca doğru çevirilerde de puan kaybediyor.
+- Dev skoru (48.69) testten çok yüksek, çünkü dev kümesi de ek tabletlerden geliyor; başarı ölçüsü olarak kullanılmadı.
 
 ## Results (Assignment 1)
 
@@ -157,4 +204,6 @@ Late Submission adımları:
 | Tarih | Yöntem | Public score | Private score | Ekran görüntüsü |
 |---|---|---|---|---|
 | 13.11.2026 | TF-IDF karakter + uzunluk sınırı (Late Submission) | 8.5489 | 8.1842 | [late_submission_score.png](submissions/late_submission_score.png) |
+| *bekliyor* | ByT5-small, `aligned` (Late Submission) | – | – | – |
 
+**ByT5 gönderimi için ek adımlar:** `outputs/byt5_small_aligned` klasörü özel bir Kaggle *Dataset*'i olarak yüklenir; `submissions/kaggle_submission_byt5.ipynb` içe aktarılıp bu dataset eklenir; *Accelerator: GPU* ve *Internet: Off* seçilir.
